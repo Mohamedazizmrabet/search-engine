@@ -1,61 +1,66 @@
-# Course search engine — SESAME
+# Course Search Engine
 
-Search engine for students' PDF course materials, for the *Indexing and Referencing Techniques* module.
-Team: Safi Hanafi, Makrem Riahi, Mohamed Aziz Mrabet.
+A small search engine for our English course PDFs, built with the methods from the module
+"Techniques d'indexation et de référencement":
 
-- Full specification: [docs/specification.md](docs/specification.md)
-- URLs between the parts: [docs/api-contract.md](docs/api-contract.md)
+- **Indexing (Chapter 2):** lexical analysis (lowercase, accents, tokenization), stop-word removal,
+  normalisation with the Porter stemmer, weighting with `w = tf × idf` where `idf = log10(N / df)`,
+  and an inverted file (dictionary `terms` + `postings`) stored in PostgreSQL.
+- **Matching (Chapter 3, vector space model):** the query and each course are vectors of tf × idf
+  weights; courses are ranked by the cosine similarity
+  `SIM(d, q) = Σ(w_d · w_q) / (√Σw_d² · √Σw_q²)`.
 
-## The 3 parts
+Stack: Python (FastAPI, psycopg, pypdf, NLTK), PostgreSQL, React + Vite + Tailwind.
 
-| Folder              | What                                        | Tech                        | URL                     |
-|---------------------|---------------------------------------------|-----------------------------|-------------------------|
-| [web/](web/)        | The website (search bar, course grid, admin)| React + Vite + Tailwind     | http://localhost:5173   |
-| [api/](api/)        | Main API: login, courses, subjects, PDFs    | NestJS + Prisma             | http://localhost:3000   |
-| [search/](search/)  | Indexing + search (TF-IDF + semantic)       | Python + FastAPI            | internal only           |
-| `db` (Docker)       | Database                                    | PostgreSQL + pgvector       | localhost:5432          |
-| [pdfs/](pdfs/)      | Uploaded PDF files (not pushed to GitHub)   | shared folder               |                         |
+## 1. Start PostgreSQL
 
-```
-React (web)  →  NestJS (api)  →  Python (search)
-                     ↓                  ↓
-                 PostgreSQL  ←──────────┘
+Docker Desktop must be running. Run this once:
+
+```powershell
+docker run --name course-search-db -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=search_engine -p 5432:5432 -d postgres:17
 ```
 
-## Start everything
+Next time, just run `docker start course-search-db`.
 
-You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) running.
+## 2. Create the tables and set up Python
 
-1. Create your `.env` files from the examples (only the first time):
-   ```bash
-   cp api/.env.example api/.env
-   ```
-   ```bash
-   cp search/.env.example search/.env
-   ```
-   ```bash
-   cp web/.env.example web/.env
-   ```
-2. Start:
-   ```bash
-   docker compose up --build
-   ```
-3. Open http://localhost:5173. The "Connection check" box should show the API, the database and the search service.
+From the repository root:
 
-Stop with `Ctrl+C`, or `docker compose down`. To also erase the database: `docker compose down -v`.
-
-## Tests
-
-```bash
-docker compose exec search pytest
-```
-```bash
-docker compose exec api npm test
+```powershell
+Get-Content db\schema.sql -Raw | docker exec -i course-search-db psql -U postgres -d search_engine
+Copy-Item .env.example .env
+py -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r backend\requirements.txt
+python -m nltk.downloader stopwords
 ```
 
-## Team workflow
+## 3. Index the PDFs
 
-- Never push directly to `main`. Each person works on their own branch.
-- Open a Pull Request when a task is done; one teammate reviews it before merging.
-- Never commit `.env` files (they are in `.gitignore`).
-- Only Prisma changes the database tables (`api/prisma/schema.prisma`). The Python service only reads and writes rows.
+Put the English PDFs in one folder per subject: `pdfs\Eng\<subject>\<course>.pdf`.
+Then build the index (it rebuilds everything each time):
+
+```powershell
+python backend\index.py
+```
+
+## 4. Start the API
+
+```powershell
+python -m uvicorn backend.main:app --reload
+```
+
+The API runs at <http://localhost:8000> (docs at <http://localhost:8000/docs>).
+
+## 5. Start the website
+
+In another PowerShell window:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>. The home page lists the courses by subject; the results page ranks
+courses by cosine similarity and opens the PDF at the page where the query terms weigh the most.
