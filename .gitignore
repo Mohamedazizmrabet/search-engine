@@ -1,21 +1,23 @@
-# Secrets: only the .env.example files are committed
-.env
-
-# Python
+﻿# Python virtual environments and bytecode
 venv/
+.venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
-index.json
 
-# Node
+# Local secrets
+.env
+**/.env
+
+# Frontend dependencies and build output
 node_modules/
 dist/
-api/src/generated/
 
-# Uploaded PDFs (the folder itself is kept with .gitkeep)
-pdfs/*
-!pdfs/.gitkeep
+# Local course PDFs
+pdfs/
+
+# Legacy generated index file
+index.json
 
 # Editors
 .vscode/
